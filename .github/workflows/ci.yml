@@ -119,6 +119,7 @@ jobs:
     env:
       CARGO_TERM_COLOR: always
       RUST_BACKTRACE: 1
+
     steps:
       - uses: actions/checkout@v4
         with:
@@ -178,3 +179,51 @@ jobs:
           path: target/release/larp.exe
           retention-days: 7
           if-no-files-found: error
+
+      - name: Upload release binary
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.filter.outputs.code_changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: larp-windows-release
+          path: target/release/larp.exe
+          retention-days: 1
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: windows-build-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download release binary
+        uses: actions/download-artifact@v4
+        with:
+          name: larp-windows-release
+          path: release-package
+
+      - name: Package Windows release
+        run: |
+          cd release-package
+          zip ../larp-windows-x64.zip larp.exe
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.sha }}
+          name: Build ${{ github.sha }}
+          body: |
+            Automated Windows release build.
+
+            **Commit:** ${{ github.sha }}
+            **Branch:** main
+
+            This release contains the Windows x64 build of LARP.
+          files: |
+            release-package/larp.exe
+            larp-windows-x64.zip
+          fail_on_unmatched_files: true
+          make_latest: true
